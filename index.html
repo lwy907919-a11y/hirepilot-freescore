@@ -88,8 +88,15 @@ footer a { color: #f59e0b; }
 
 <script>
 // Same key strategy as HirePilot main page
-const _gk = 'QVEuQWI4Uk42SnNyX3QtZUZ5SWRYdGdVelJqakZtcVJVcGN0Ynh5SGx1cW54SWFEelVTdmc=';
-const GEMINI_KEY = (() => { try { return atob(_gk); } catch(e) { return ''; } })();
+// 2026-12-03: 删除前端硬编码 Gemini key(公开密钥=泄露), 改走自有后端 /api/chat
+const AIMK_API = 'https://aimk-api.pages.dev/api/chat';
+function aimkVisitor() {
+  try {
+    let v = localStorage.getItem('aimk_visitor');
+    if (!v) { v = 'v' + Math.random().toString(36).slice(2) + Date.now().toString(36); localStorage.setItem('aimk_visitor', v); }
+    return v;
+  } catch (e) { return 'v' + Math.random().toString(36).slice(2); }
+}
 
 const SYSTEM = `You are a brutal, specific resume reviewer. You give 1 score (0-100) and 1 sentence of the most important fix. Be specific, not generic. Output format: SCORE: [N]\nONE FIX: [1 specific actionable thing].`;
 
@@ -115,22 +122,21 @@ async function getScore() {
   
   let text = '';
   
-  // Try Gemini
-  if (GEMINI_KEY) {
-    try {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${GEMINI_KEY}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          systemInstruction: { parts: [{ text: SYSTEM }] },
-          generationConfig: { temperature: 0.7, maxOutputTokens: 200 }
-        })
-      });
-      const data = await r.json();
-      text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    } catch (e) { console.warn('Gemini fail:', e); }
-  }
+  // 走自有后端（免费访客每月 3 次额度），失败则回落到本地评分
+  try {
+    const r = await fetch(AIMK_API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        visitor: aimkVisitor(),
+        system: SYSTEM,
+        messages: [{ role: 'user', content: prompt }]
+      })
+    });
+    const data = await r.json();
+    if (data && data.text) text = data.text;
+    else if (data && data.error) console.warn('AIMK API:', data.error, data.message || '');
+  } catch (e) { console.warn('AIMK API fail:', e); }
   
   // Fallback to smart scoring
   if (!text) {
@@ -309,17 +315,9 @@ function copyLink() {
 <strong>✅ 付款成功页</strong>
 <p style="font-size:0.85rem; opacity:0.9; margin-top:6px;">付款后自动跳转</p>
 </a>
-<a href="https://lwy907919-a11y.github.io/refund/" style="background:#2a2a2a; color:white; padding:16px; border-radius:8px; text-decoration:none; display:block;">
-<strong>💰 退款政策</strong>
-<p style="font-size:0.85rem; opacity:0.8; margin-top:6px;">30 天无理由</p>
-</a>
 <a href="https://lwy907919-a11y.github.io/terms/" style="background:#2a2a2a; color:white; padding:16px; border-radius:8px; text-decoration:none; display:block;">
 <strong>📜 服务条款</strong>
 <p style="font-size:0.85rem; opacity:0.8; margin-top:6px;">使用前必读</p>
-</a>
-<a href="https://lwy907919-a11y.github.io/refund-cn/" style="background:#2a2a2a; color:#ee0979; padding:16px; border-radius:8px; text-decoration:none; display:block; border:1px solid #ee0979;">
-<strong>🇨🇳 退款政策(中文)</strong>
-<p style="font-size:0.85rem; opacity:0.8; margin-top:6px;">7 天无理由</p>
 </a>
 </div>
 <div style="text-align:center; opacity:0.7; font-size:0.9rem; padding-top:20px; border-top:1px solid #444;">
